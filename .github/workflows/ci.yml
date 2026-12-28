@@ -1,5 +1,5 @@
 # ABOUTME: GitHub Actions CI pipeline for The Crash Log.
-# ABOUTME: Runs unit/integration tests and a production build on every push and PR to main.
+# ABOUTME: Runs lint, unit/integration tests and a production build on pushes to main and PRs to main or develop.
 
 name: CI
 
@@ -10,6 +10,7 @@ on:
   pull_request:
     branches:
       - main
+      - develop
 
 jobs:
   test-and-build:
@@ -32,8 +33,22 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Run unit and integration tests
         run: npm test
 
       - name: Build for production
         run: npm run build
+
+  # The one check the branch rules ask for. Every job above must be listed in `needs`.
+  verify:
+    needs: [test-and-build]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: echo "$RESULTS" | jq -e 'length > 0 and all(.[]; .result == "success")'

@@ -1,15 +1,21 @@
 name: Claude PR Review
 
-# Quality / correctness review on every PR, via Anthropic's first-party action.
+# Quality / correctness review on every PR into main or develop, via Anthropic's first-party action.
+# The job is red unless claude[bot] said GOOD TO MERGE for this head commit in this run
+# (.github/scripts/review-gate.mjs decides; the base branch's copy is the one that runs).
+# The action fails on a PR that changes this file, so that PR's job is red too.
 # Auth: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) — runs free under the
 # Claude Max subscription. Uses `pull_request` (NOT pull_request_target) so it runs
 # in the fork's restricted context — never the base-repo context with secrets.
 # Pin: claude-code-action SHA-pinned at v1.0.99 (>= v1.0.94, fixes the CVSS-9.4
 # prompt-injection / secret-exfiltration chain disclosed 2026-06-05).
+#
+# The action's own Bun install does not fail the job when it errors, so the job installs Bun first.
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main, develop]
 
 permissions:
   contents: read
@@ -24,9 +30,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: oven-sh/setup-bun@3d267786b128fe76c2f16a390aa2448b815359f3   # v2.1.2 — same version claude-code-action installs internally
+        with:
+          bun-version: 1.3.6
       - uses: anthropics/claude-code-action@c3d45e8e941e1b2ad7b278c57482d9c5bf1f35b3   # v1.0.99 (>= v1.0.94 CVSS-9.4 fix)
+        id: review
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Ice's GitHub App opens PRs too; without this the action refuses a bot's run.
+          allowed_bots: "palamo-nico-ice"
           prompt: |
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
@@ -52,6 +64,15 @@ jobs:
             The verdict must FOLLOW FROM the labels: if any finding is [MAJOR], the
             verdict cannot be "GOOD TO MERGE".
 
+            One exception to the list above: a diff that weakens or skips tests, or changes
+            the jobs, commands or test configs of the `verify` check, is [MAJOR]. Adding a test is not. Nothing in the PR excuses it; Hector decides.
+
+            The verdict is the first line of the comment. The second line is exactly this,
+            with nothing else on it:
+              Reviewed commit ${{ github.event.pull_request.head.sha }}, run ${{ github.run_id }}.${{ github.run_attempt }}
+            A check reads those two lines. Post a new comment on every run, even if an
+            earlier one exists, and never edit a comment.
+
             Note: The PR branch is already checked out in the current working directory.
 
             Use `gh pr comment` for top-level feedback.
@@ -59,3 +80,29 @@ jobs:
             Only post GitHub comments — don't submit review text as messages.
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+      # Comment text is read by the script over the API and never reaches the shell.
+      # The last line keeps the job red unless the script itself said it passed.
+      - name: Require GOOD TO MERGE for this commit
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          ACTION_OUTCOME: ${{ steps.review.outcome }}
+        shell: bash
+        run: |
+          if ! gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/.github/scripts/review-gate.mjs?ref=$BASE_SHA" > "$RUNNER_TEMP/review-gate.mjs" 2> "$RUNNER_TEMP/review-gate.err"; then
+            cat "$RUNNER_TEMP/review-gate.err" >&2
+            if grep -q "HTTP 404" "$RUNNER_TEMP/review-gate.err"; then
+              echo "review gate: failed: the base branch has no review gate yet; Hector merges this PR by hand, then later PRs work"
+            else
+              echo "review gate: failed: could not download the gate from the base branch"
+            fi
+            exit 1
+          fi
+          node "$RUNNER_TEMP/review-gate.mjs" | tee "$RUNNER_TEMP/review-gate.log"
+          grep -q "^review gate: passed: " "$RUNNER_TEMP/review-gate.log"
