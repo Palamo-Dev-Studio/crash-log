@@ -39,9 +39,9 @@ async function heights(browser, width, url, blockFonts) {
           .filter((a) => a.getBoundingClientRect().top < window.innerHeight)
           .map((a) => [
             off(a),
-            off(a.querySelector("[class*='__meta']")),
+            off(a.querySelector("[class*='_meta']")),
             off(a.querySelector("h3")),
-            off(a.querySelector("p[class*='__sub']")),
+            off(a.querySelector("p[class*='_sub']")),
           ]);
       })(),
     };
