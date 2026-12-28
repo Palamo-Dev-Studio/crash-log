@@ -115,3 +115,15 @@ The "Field Manual" restyle is live (shipped 2026-11-01; plan, decisions and ship
 - E2E tests: `e2e/` — page specs per route family, plus site-wide crawls: `site-overflow.spec.js` (every sitemap route at 320/360/390) and `site-contrast.spec.js` (WCAG AA on rendered text and hover states). `perf-budget.spec.js` holds the throttled slow-4G LCP and CLS budgets: run it with `npm run test:perf` (production build, 1 worker; it skips otherwise)
 
 **JSX in .js files:** The project uses JSX in `.js` files (Next.js convention). A custom Vite plugin in `vitest.config.mjs` (`jsxInJsPlugin`) transforms these via esbuild before Vite's import analysis.
+
+## Branches and merging
+
+- Work: branch from `develop`, open the PR into `develop` (`gh pr create --base develop`: the default base is `main`), squash.
+- Release: cut `release/YYYY-MM-DD` from `develop`, open the PR into `main`, merge with a merge commit. Hector approves. Merging to `main` puts the site live.
+- Urgent fix: branch from `main`, PR into `main` with Hector's approval, then merge `main` back into `develop` with a merge commit.
+- These always need Hector, on either branch: `.github/`, `.claude/`, `CLAUDE.md` and `AGENTS.md` files, `scripts/verify.sh`, and at the root: every dotfile, `package.json`, `*.config.*`, `*.setup.*`, `jsconfig.json`, `vercel.json` and `__tests__/setup.js`. `package-lock.json` alone does not.
+- A change to `claude-review.yml` goes to `main` first, on a branch cut from `main` (Hector merges it; `main` never requires `review`), then `main` is merged back into `develop` with a merge commit. The action fails when the copy that runs differs from `main`'s, so a PR that edits the file is always red, and merging `main` in cannot fix that. A branch whose copy is only older than `main`'s goes green after merging `main` in.
+- A PR that weakens, skips or removes a test, or changes how `verify` runs, stays red on `review`, even when the change is right. Make it on a new branch cut from `main`, never from `develop`, and open it into `main`: Hector decides there, then `main` is merged back into `develop` with a merge commit. If the test exists only on `develop`, open the PR into `develop` and Hector merges it by bypass.
+- Merging `main` back into `develop` is a PR too. When it carries one of Hector's paths, or a change that made `review` red, Hector merges that PR as well (by bypass if `review` is red again).
+- Two checks: `verify` (lint, unit tests and the build passed) and `review` (`claude[bot]` said GOOD TO MERGE for the head commit).
+- The browser tests (`e2e/`) are not in `verify`, because several of them judge the newest published articles. Before opening a release PR, run all of them with `E2E_PROD=1` and the environment described in `.claude/skills/verify/SKILL.md`, and put the result in the PR.
