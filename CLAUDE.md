@@ -21,7 +21,7 @@ The Crash Log is a bilingual (EN/ES) newsletter website about AI and tech failur
 
 ## Architecture
 
-**Stack:** Next.js 16.1.6 (React 19, App Router) · Sanity 5.13.0 · Plain CSS (design tokens + CSS modules)
+**Stack:** Next.js 16.4.6 (React 19, App Router) · Sanity 5.13.0 · Plain CSS (design tokens + CSS modules)
 
 **Routing:** App Router with route groups. Site pages live in `app/(site)/[locale]/`. Sanity Studio lives in `app/(studio)/studio/[[...index]]/`. Each group has its own root layout with `<html>` tag — enabling dynamic `lang` attribute per locale. Root `/` redirects to `/en` via middleware.
 
